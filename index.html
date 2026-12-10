@@ -159,7 +159,7 @@ function vNuevo(v) {
       rpc('dsp_datos_deal', { p_deals: [...new Set(r.items.map(i => i.deal).filter(Boolean))] }).then(x => {
         if (!zd.isConnected) return;
         const ds = x.deals.filter(d => d.datos.direccion), origen = d => d.fuente === 'zoho' ? 'Zoho' : 'la copia en Monday; Zoho no la entregó';
-        const ind = x.deals.filter(d => d.indicaciones).map(d => `<div class="msg info"><b>Indicaciones del Deal:</b> ${h(d.indicaciones)}</div>`).join('');
+        const ind = x.deals.filter(d => d.indicaciones).map(d => `<div class="msg info" style="white-space:pre-line"><b>Indicaciones del Deal:</b> ${h(d.indicaciones.replace(/\s*\n\s*/g, "\n"))}</div>`).join('');
         if (!ds.length) { if (vacio() && x.deals.length) llenar(x.deals[0].datos); zd.innerHTML = '<div class="msg err">El Deal no tiene dirección de despacho. Escríbela o elige una del historial.</div>' + ind; hist(true); return; }
         const todas = ds.filter((d, i) => ds.findIndex(y => JSON.stringify(y.datos) === JSON.stringify(d.datos)) === i);
         if (todas.length === 1) {
