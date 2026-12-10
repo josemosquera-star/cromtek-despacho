@@ -156,7 +156,7 @@ function vNuevo(v) {
       const zona = q('#nv-dirs');
       rpc('dsp_direcciones', { p_nv: texto, p_cliente: cliente }).then(c => {
         if (!zona.isConnected || !c.direcciones.length) return;
-        zona.innerHTML = `<label>Direcciones de ${h(c.razon || cliente)}${c.rut ? ' · RUT ' + h(c.rut) : ''}. Toca una para usarla.</label><div class="res">${c.direcciones.map((x, i) => `<div class="item" data-i="${i}">${h(x.direccion)}${x.propia ? '' : ' <span class="pill">otro RUT</span>'}<div class="muted">${x.veces} ${x.veces === 1 ? 'vez' : 'veces'} · última ${new Date(x.ultima).toLocaleDateString('es-CL')}${x.destinatario ? ' · ' + h(x.destinatario) : ''}${x.razon ? ' · ' + h(x.razon) : ''}</div></div>`).join('')}</div>`;
+        zona.innerHTML = `<label>Direcciones tentativas de ${h(c.razon || cliente)}${c.rut ? ' · RUT ' + h(c.rut) : ''}. Son de despachos anteriores: toca una y revísala.</label><div class="res">${c.direcciones.map((x, i) => `<div class="item" data-i="${i}">${h(x.direccion)}${x.propia ? '' : ' <span class="pill">otro RUT</span>'}<div class="muted">${x.veces} ${x.veces === 1 ? 'vez' : 'veces'} · última ${new Date(x.ultima).toLocaleDateString('es-CL')}${x.destinatario ? ' · ' + h(x.destinatario) : ''}${x.razon ? ' · ' + h(x.razon) : ''}</div></div>`).join('')}</div>`;
         zona.onclick = e => { const i = e.target.closest('[data-i]'); if (i) { usar(c.direcciones[i.dataset.i]); campo('direccion').scrollIntoView({ block: 'center' }); } };
       }).catch(() => {});
       q('#nv-ok').onclick = async () => {
