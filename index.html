@@ -142,10 +142,9 @@ function vNuevo(v) {
       const r = await rpc('dsp_monday_nv', { p_nv: texto });
       nv = texto; q('#nv-msg').innerHTML = '';
       if (!r.items.length) { msg(q('#nv-msg'), 'err', `La NV ${r.nv} no está en Abastecimiento. Revisa el número o prueba con la NV gemela.`); return; }
-      const dir = Object.keys(r.datos).length;
       q('#nv-cuerpo').innerHTML = `<p class="muted">Marca lo que va en este despacho.</p>` + r.items.map(i => `<label class="linea elige" style="font-size:16px;color:inherit"><input type="checkbox" data-item="${h(i.item)}"><span><b>${h(i.nombre)}</b><span class="desc" style="display:block">${h(i.cliente || '')}</span><span class="muted" style="display:block">${h(i.grupo || '')}${i.facturar ? ' · ' + h(i.facturar) : ''}</span>${(i.previos || []).length ? `<span class="pill mal" style="margin-left:0">ya está en el despacho ${i.previos.map(p => '#' + p.id + ' (' + (EST[p.estado] || p.estado).toLowerCase() + ')').join(', ')}</span>` : ''}</span></label>`).join('') +
-        `<h2 style="margin-top:16px">¿A dónde va?</h2>${dir ? '<div class="msg info">Dirección tentativa, la que trae Zoho. Revísala y corrige lo que haga falta.</div>' : '<div class="msg info">Monday aún no tiene dirección para esta NV. Escríbela si la sabes.</div>'}
-        <div id="nv-dirs"></div><div id="nv-datos">${form(CAMPOS, r.datos, 'nv')}<label>Nota (opcional)</label><input data-k="nota"></div>
+        `<h2 style="margin-top:16px">¿A dónde va?</h2><div id="nv-deal"><div class="msg info">Buscando la dirección del Deal en Zoho…</div></div>
+        <div id="nv-datos">${form(CAMPOS, {}, 'nv')}<label>Nota (opcional)</label><input data-k="nota"></div><details id="nv-hist" class="oculto" style="margin-top:12px"><summary class="muted">Otras direcciones de este cliente (historial)</summary><div id="nv-dirs"></div></details>
         <button class="p" id="nv-ok">Crear despacho</button><div id="nv-fin"></div>`;
       const cliente = r.items[0].cliente || '', datos = q('#nv-datos'), campo = k => datos.querySelector(`[data-k="${k}"]`);
       let decidida = null;   // dirección que Erick ya confirmó que es nueva
@@ -153,9 +152,28 @@ function vNuevo(v) {
         ['direccion', 'comuna', 'region'].forEach(k => campo(k).value = x[k] || '');
         ['destinatario', 'telefono'].forEach(k => { if (!campo(k).value.trim()) campo(k).value = x[k] || ''; });
       };
+      // Principal: la dirección del Deal de Zoho que Monday indica para esta NV
+      const zd = q('#nv-deal'), llenar = d => Object.keys(CAMPOS).forEach(k => campo(k).value = d[k] || '');
+      const vacio = () => Object.keys(CAMPOS).every(k => !campo(k).value.trim());
+      const hist = abrirla => { const d = q('#nv-hist'); if (d && abrirla) d.open = true; };
+      rpc('dsp_datos_deal', { p_deals: [...new Set(r.items.map(i => i.deal).filter(Boolean))] }).then(x => {
+        if (!zd.isConnected) return;
+        const ds = x.deals.filter(d => d.datos.direccion), origen = d => d.fuente === 'zoho' ? 'Zoho' : 'la copia en Monday; Zoho no la entregó';
+        const ind = x.deals.filter(d => d.indicaciones).map(d => `<div class="msg info"><b>Indicaciones del Deal:</b> ${h(d.indicaciones)}</div>`).join('');
+        if (!ds.length) { if (vacio() && x.deals.length) llenar(x.deals[0].datos); zd.innerHTML = '<div class="msg err">El Deal no tiene dirección de despacho. Escríbela o elige una del historial.</div>' + ind; hist(true); return; }
+        const todas = ds.filter((d, i) => ds.findIndex(y => JSON.stringify(y.datos) === JSON.stringify(d.datos)) === i);
+        if (todas.length === 1) {
+          if (vacio()) llenar(ds[0].datos);
+          zd.innerHTML = `<div class="msg ${ds[0].fuente === 'zoho' ? 'ok' : 'info'}">Dirección del Deal (de ${origen(ds[0])}). Revísala antes de crear.</div>` + ind;
+        } else {
+          zd.innerHTML = `<div class="msg info">Esta NV tiene Deals con distinta dirección. Toca la que corresponde.</div><div class="res">${todas.map((d, i) => `<div class="item" data-i="${i}">${h(d.datos.direccion)}<div class="muted">${h([d.datos.destinatario, d.datos.comuna, d.datos.region].filter(Boolean).join(' · '))} · ${r.items.filter(y => ds.some(z => z.deal === y.deal && JSON.stringify(z.datos) === JSON.stringify(d.datos))).map(y => h(y.nombre)).join(' / ')} · de ${origen(d)}</div></div>`).join('')}</div>` + ind;
+          zd.onclick = e => { const i = e.target.closest('[data-i]'); if (i) llenar(todas[i.dataset.i].datos); };
+        }
+      }).catch(e => { if (zd.isConnected) msg(zd, 'err', 'No se pudo leer la dirección del Deal: ' + e.message); });
       const zona = q('#nv-dirs');
       rpc('dsp_direcciones', { p_nv: texto, p_cliente: cliente }).then(c => {
         if (!zona.isConnected || !c.direcciones.length) return;
+        q('#nv-hist').classList.remove('oculto');
         zona.innerHTML = `<label>Direcciones tentativas de ${h(c.razon || cliente)}${c.rut ? ' · RUT ' + h(c.rut) : ''}. Son de despachos anteriores: toca una y revísala.</label><div class="res">${c.direcciones.map((x, i) => `<div class="item" data-i="${i}">${h(x.direccion)}${x.propia ? '' : ' <span class="pill">otro RUT</span>'}<div class="muted">${x.veces} ${x.veces === 1 ? 'vez' : 'veces'} · última ${new Date(x.ultima).toLocaleDateString('es-CL')}${x.destinatario ? ' · ' + h(x.destinatario) : ''}${x.razon ? ' · ' + h(x.razon) : ''}</div></div>`).join('')}</div>`;
         zona.onclick = e => { const i = e.target.closest('[data-i]'); if (i) { usar(c.direcciones[i.dataset.i]); campo('direccion').scrollIntoView({ block: 'center' }); } };
       }).catch(() => {});
