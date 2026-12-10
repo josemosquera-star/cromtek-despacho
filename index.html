@@ -56,6 +56,18 @@
   .muted { color:#778; font-size:13px; }
   #login { max-width:380px; margin:40px auto; }
   textarea { font-family:inherit; min-height:60px; }
+  #etiqueta { display:none; }
+  @media print {
+    @page { margin:5mm; }
+    body { background:#fff; }
+    body > *:not(#etiqueta) { display:none !important; }
+    #etiqueta { display:block; font-size:14pt; color:#000; overflow-wrap:anywhere; }
+    .e-rem { font-size:10pt; border-bottom:1px solid #000; padding-bottom:2mm; margin-bottom:3mm; }
+    .e-des { font-size:20pt; font-weight:700; }
+    .e-dir { font-size:16pt; margin-top:2mm; }
+    .e-cli { margin-top:1mm; }
+    .e-pie { border-top:1px solid #000; margin-top:4mm; padding-top:2mm; font-weight:700; }
+  }
   .elige { display:flex; gap:10px; align-items:flex-start; }
   .elige input { width:22px; height:22px; flex:none; margin-top:2px; }
 </style>
@@ -73,6 +85,7 @@
   </div>
   <div id="vista"></div>
 </main>
+<div id="etiqueta"></div>
 
 <script>
 const SUPA_URL = 'https://edvcwpzwwupzjnvjbpzn.supabase.co';
@@ -101,7 +114,7 @@ const titulo = d => `NV ${h(d.nv)}${d.parcial ? ' <span class="pill">' + h(d.par
 /* =================== VISTAS =================== */
 const VISTAS = {
   abiertos: { t: 'Abiertos', f: vAbiertos },
-  nuevo: { t: 'Nuevo', f: vNuevo },
+  nuevo: { t: 'Nuevo', f: c => vNuevo(c) },
   clientes: { t: 'Clientes', f: vClientes },
   historial: { t: 'Historial', f: vHistorial },
 };
@@ -123,13 +136,21 @@ async function vAbiertos(v) {
   try {
     const r = await rpc('dsp_lista');
     const bloque = (e) => { const x = r.filter(d => d.estado === e); return `<div class="card"><h2>${EST[e]} <span class="pill">${x.length}</span></h2>${x.map(d => `<div class="item" data-id="${d.id}"><b>${titulo(d)}</b><div class="desc">${h(d.cliente || '')}</div><div class="muted">${(d.items || []).map(h).join(' · ')}</div>${d.datos.guia || d.datos.tracking ? `<div class="muted">${d.datos.guia ? 'Guía ' + h(d.datos.guia) : ''}${d.datos.tracking ? ' · Tracking ' + h(d.datos.tracking) : ''}</div>` : ''}</div>`).join('') || '<p class="muted">Nada.</p>'}</div>`; };
-    v.innerHTML = bloque('preparado') + bloque('en_reparto');
-    v.onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
-  } catch (e) { msg(v, 'err', e.message); }
+    v.innerHTML = '<div class="card"><h2>Por despachar <span class="pill" id="ab-n">…</span></h2><div id="ab-por" class="muted">Consultando Monday…</div></div>' + bloque('preparado') + bloque('en_reparto');
+    v.onclick = e => { const i = e.target.closest('[data-id]'); if (i) { verDespacho(Number(i.dataset.id)); return; }
+      const n = e.target.closest('[data-nv]'); if (n) abrir('nuevo', c => vNuevo(c, n.dataset.nv, n.dataset.item)); };
+  } catch (e) { msg(v, 'err', e.message); return; }
+  const por = v.querySelector('#ab-por'), n = v.querySelector('#ab-n');
+  try {
+    const x = await rpc('dsp_por_despachar');
+    if (!por.isConnected) return;
+    n.textContent = x.length; por.classList.remove('muted');
+    por.innerHTML = x.map(i => { const nv = i.nv_stock || i.nv; return `<div class="item" ${nv ? `data-nv="${h(nv)}" data-item="${h(i.item)}"` : 'style="cursor:default"'}><b>${nv ? 'NV ' + h(nv) : 'Sin NV en Monday'}</b>${i.parcial ? ' <span class="pill">falta el resto</span>' : ''}<div class="desc">${h(i.nombre)}</div><div class="muted">${h(i.cliente || '')} · ${h(i.grupo)}</div></div>`; }).join('') || '<p class="muted">Nada.</p>';
+  } catch (e) { if (por.isConnected) { n.textContent = '—'; msg(por, 'err', e.message); } }
 }
 
 /* ---- Nuevo despacho ---- */
-function vNuevo(v) {
+function vNuevo(v, nvIni, itemIni) {
   let nv = null;
   v.innerHTML = `<div class="card"><h2>Nuevo despacho</h2>
     <div class="fila"><div><label>Número de NV o parcial (NV13103-1)</label><input id="nv-nv" autocomplete="off"></div><div class="chico"><button class="s" id="nv-cargar">Cargar</button></div></div>
@@ -142,7 +163,7 @@ function vNuevo(v) {
       const r = await rpc('dsp_monday_nv', { p_nv: texto });
       nv = texto; q('#nv-msg').innerHTML = '';
       if (!r.items.length) { msg(q('#nv-msg'), 'err', `La NV ${r.nv} no está en Abastecimiento. Revisa el número o prueba con la NV gemela.`); return; }
-      q('#nv-cuerpo').innerHTML = `<p class="muted">Marca lo que va en este despacho.</p>` + r.items.map(i => `<label class="linea elige" style="font-size:16px;color:inherit"><input type="checkbox" data-item="${h(i.item)}"><span><b>${h(i.nombre)}</b><span class="desc" style="display:block">${h(i.cliente || '')}</span><span class="muted" style="display:block">${h(i.grupo || '')}${i.facturar ? ' · ' + h(i.facturar) : ''}</span>${(i.previos || []).length ? `<span class="pill mal" style="margin-left:0">ya está en el despacho ${i.previos.map(p => '#' + p.id + ' (' + (EST[p.estado] || p.estado).toLowerCase() + ')').join(', ')}</span>` : ''}</span></label>`).join('') +
+      q('#nv-cuerpo').innerHTML = `<p class="muted">Marca lo que va en este despacho.</p>` + r.items.map(i => `<label class="linea elige" style="font-size:16px;color:inherit"><input type="checkbox" data-item="${h(i.item)}"${i.item === itemIni ? ' checked' : ''}><span><b>${h(i.nombre)}</b><span class="desc" style="display:block">${h(i.cliente || '')}</span><span class="muted" style="display:block">${h(i.grupo || '')}${i.facturar ? ' · ' + h(i.facturar) : ''}</span>${(i.previos || []).length ? `<span class="pill mal" style="margin-left:0">ya está en el despacho ${i.previos.map(p => '#' + p.id + ' (' + (EST[p.estado] || p.estado).toLowerCase() + ')').join(', ')}</span>` : ''}</span></label>`).join('') +
         `<h2 style="margin-top:16px">¿A dónde va?</h2><div id="nv-deal"><div class="msg info">Buscando la dirección del Deal en Zoho…</div></div>
         <div id="nv-datos">${form(CAMPOS, {}, 'nv')}<label>Nota (opcional)</label><input data-k="nota"></div><details id="nv-hist" class="oculto" style="margin-top:12px"><summary class="muted">Otras direcciones de este cliente (historial)</summary><div id="nv-dirs"></div></details>
         <button class="p" id="nv-ok">Crear despacho</button><div id="nv-fin"></div>`;
@@ -203,7 +224,8 @@ function vNuevo(v) {
     } catch (e) { msg(q('#nv-msg'), 'err', e.message); }
     finally { q('#nv-cargar').disabled = false; }
   };
-  q('#nv-cargar').onclick = cargar;
+  q('#nv-cargar').onclick = () => cargar();
+  if (nvIni) { q('#nv-nv').value = nvIni; cargar(); }
   q('#nv-nv').addEventListener('keydown', e => { if (e.key === 'Enter') cargar(); });
 }
 
@@ -218,7 +240,9 @@ async function vDespacho(v, id, aviso) {
   const el = { completo: null, servicio: {} };
   v.innerHTML = `<div class="card"><h2>${titulo(d)} <span class="pill${d.estado === 'anulado' ? ' mal' : ''}">${EST[d.estado]}${d.estado === 'entregado' && !d.completo ? ' (parcial)' : ''}</span></h2>
     <div id="ds-aviso"></div><div class="desc">${h(d.cliente || '')}</div>
-    ${d.items.map(i => `<div class="item" style="cursor:default">${h(i.nombre)}</div>`).join('')}</div>
+    ${d.items.map(i => `<div class="item" style="cursor:default">${h(i.nombre)}</div>`).join('')}
+    ${d.monday && d.monday.pendientes ? `<div class="msg ${d.monday.error ? 'err' : 'info'}">Monday: ${d.monday.error ? 'no se ha podido actualizar (' + h(d.monday.error) + '). Se sigue intentando solo.' : 'actualizando…'}</div>` : d.monday && d.monday.hechas ? '<div class="muted" style="margin-top:8px">Monday: actualizado.</div>' : ''}
+    ${d.estado === 'anulado' ? '' : '<button class="s" id="ds-etq" style="width:100%;margin-top:12px">Imprimir etiqueta</button>'}</div>
   ${d.estado === 'preparado' ? `<div class="card"><h2>Sale a reparto</h2><div id="ds-envio">${form(ENVIO, d.datos, 'ds')}</div><button class="p" id="ds-rep">En reparto</button><div id="ds-repmsg"></div></div>` : ''}
   ${abierto ? `<div class="card"><h2>Entregado</h2>
     <label>¿Con esto salió todo?</label><div class="seg" data-g="completo"><button data-x="1">Sí, todo</button><button data-x="0">Es parcial</button></div>
@@ -228,6 +252,12 @@ async function vDespacho(v, id, aviso) {
   <div class="card"><h2>Historia</h2>${d.eventos.map(e => `<div class="item" style="cursor:default"><b>${TIPO[e.tipo] || h(e.tipo)}</b> <span class="muted">${fecha(e.creado)} · ${h(e.usuario)}</span>${e.extra.motivo ? `<div class="desc">${h(e.extra.motivo)}</div>` : ''}${Object.keys(e.datos).length ? `<div class="muted">${Object.entries(e.datos).filter(([, x]) => x).map(([k, x]) => `${ETQ[k] || k}: ${h(x)}`).join(' · ')}</div>` : ''}</div>`).join('')}
     ${d.estado === 'anulado' ? '' : `<details style="margin-top:10px"><summary class="muted">${d.estado === 'entregado' ? 'Reabrir (me equivoqué)' : 'Anular este despacho'}</summary><label>Motivo</label><input id="ds-mot"><button class="s" id="ds-mal" style="width:100%;margin-top:8px">${d.estado === 'entregado' ? 'Reabrir' : 'Anular'}</button><div id="ds-malmsg"></div></details>`}</div>`;
   if (aviso) msg(q('#ds-aviso'), 'ok', aviso);
+  if (q('#ds-etq')) q('#ds-etq').onclick = () => {
+    const x = { ...d.datos, ...(q('#ds-datos') ? leer(q('#ds-datos')) : {}), ...(q('#ds-envio') ? leer(q('#ds-envio')) : {}) };
+    $('#etiqueta').innerHTML = `<div class="e-rem">Remitente: Cromtek</div><div class="e-des">${h(x.destinatario || d.cliente || '')}</div>${x.destinatario && d.cliente ? `<div class="e-cli">${h(d.cliente)}</div>` : ''}<div class="e-dir">${h(x.direccion || '')}</div><div class="e-dir">${h([x.comuna, x.region].filter(Boolean).join(', '))}</div>${x.telefono ? `<div class="e-cli">Tel. ${h(x.telefono)}</div>` : ''}<div class="e-pie">NV ${h(d.parcial || d.nv)}${x.guia ? ' · Guía ' + h(x.guia) : ''}${x.transportista ? ' · ' + h(x.transportista) : ''}</div>`;
+    if (!x.direccion) { msg(q('#ds-aviso'), 'err', 'Falta la dirección: escríbela en «Datos de entrega» antes de imprimir.'); scrollTo(0, 0); return; }
+    window.print();
+  };
   const enviar = async (btn, elMsg, tipo, datos, extra, ok) => {
     btn.disabled = true;
     try { await rpc('dsp_evento', { p_id: id, p_tipo: tipo, p_datos: datos || {}, p_extra: extra || {} }); verDespacho(id, ok); }
@@ -247,7 +277,7 @@ async function vDespacho(v, id, aviso) {
     const f = el.completo && dudosos.find(i => !el.servicio[i.item]);
     if (f) { msg(q('#ds-entmsg'), 'err', `Falta elegir si "${f.nombre}" requiere servicio`); return; }
     const envio = q('#ds-envio') ? cambios(q('#ds-envio')) : {};
-    enviar(e.target, q('#ds-entmsg'), 'entregado', { ...cambios(q('#ds-datos')), ...envio }, { completo: el.completo, servicio: el.completo ? el.servicio : {} }, 'Entregado. Sigue marcándolo también en Monday.');
+    enviar(e.target, q('#ds-entmsg'), 'entregado', { ...cambios(q('#ds-datos')), ...envio }, { completo: el.completo, servicio: el.completo ? el.servicio : {} }, 'Entregado. Monday se actualiza en un minuto.');
   };
   if (q('#ds-gua')) q('#ds-gua').onclick = e => {
     const c = cambios(q('#ds-datos'));
