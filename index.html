@@ -102,6 +102,7 @@ const titulo = d => `NV ${h(d.nv)}${d.parcial ? ' <span class="pill">' + h(d.par
 const VISTAS = {
   abiertos: { t: 'Abiertos', f: vAbiertos },
   nuevo: { t: 'Nuevo', f: vNuevo },
+  clientes: { t: 'Clientes', f: vClientes },
   historial: { t: 'Historial', f: vHistorial },
 };
 // Cada vista recibe un contenedor nuevo: lo que llegue tarde de una vista anterior no pisa la actual.
@@ -144,9 +145,36 @@ function vNuevo(v) {
       const dir = Object.keys(r.datos).length;
       q('#nv-cuerpo').innerHTML = `<p class="muted">Marca lo que va en este despacho.</p>` + r.items.map(i => `<label class="linea elige" style="font-size:16px;color:inherit"><input type="checkbox" data-item="${h(i.item)}"><span><b>${h(i.nombre)}</b><span class="desc" style="display:block">${h(i.cliente || '')}</span><span class="muted" style="display:block">${h(i.grupo || '')}${i.facturar ? ' · ' + h(i.facturar) : ''}</span>${(i.previos || []).length ? `<span class="pill mal" style="margin-left:0">ya está en el despacho ${i.previos.map(p => '#' + p.id + ' (' + (EST[p.estado] || p.estado).toLowerCase() + ')').join(', ')}</span>` : ''}</span></label>`).join('') +
         `<h2 style="margin-top:16px">¿A dónde va?</h2>${dir ? '<div class="msg info">Dirección tentativa, la que trae Zoho. Revísala y corrige lo que haga falta.</div>' : '<div class="msg info">Monday aún no tiene dirección para esta NV. Escríbela si la sabes.</div>'}
-        <div id="nv-datos">${form(CAMPOS, r.datos, 'nv')}<label>Nota (opcional)</label><input data-k="nota"></div>
+        <div id="nv-dirs"></div><div id="nv-datos">${form(CAMPOS, r.datos, 'nv')}<label>Nota (opcional)</label><input data-k="nota"></div>
         <button class="p" id="nv-ok">Crear despacho</button><div id="nv-fin"></div>`;
+      const cliente = r.items[0].cliente || '', datos = q('#nv-datos'), campo = k => datos.querySelector(`[data-k="${k}"]`);
+      let decidida = null;   // dirección que Erick ya confirmó que es nueva
+      const usar = x => {    // la persona que trae el Deal manda; solo se llena si falta
+        ['direccion', 'comuna', 'region'].forEach(k => campo(k).value = x[k] || '');
+        ['destinatario', 'telefono'].forEach(k => { if (!campo(k).value.trim()) campo(k).value = x[k] || ''; });
+      };
+      const zona = q('#nv-dirs');
+      rpc('dsp_direcciones', { p_nv: texto, p_cliente: cliente }).then(c => {
+        if (!zona.isConnected || !c.direcciones.length) return;
+        zona.innerHTML = `<label>Direcciones de ${h(c.razon || cliente)}${c.rut ? ' · RUT ' + h(c.rut) : ''}. Toca una para usarla.</label><div class="res">${c.direcciones.map((x, i) => `<div class="item" data-i="${i}">${h(x.direccion)}${x.propia ? '' : ' <span class="pill">otro RUT</span>'}<div class="muted">${x.veces} ${x.veces === 1 ? 'vez' : 'veces'} · última ${new Date(x.ultima).toLocaleDateString('es-CL')}${x.destinatario ? ' · ' + h(x.destinatario) : ''}${x.razon ? ' · ' + h(x.razon) : ''}</div></div>`).join('')}</div>`;
+        zona.onclick = e => { const i = e.target.closest('[data-i]'); if (i) { usar(c.direcciones[i.dataset.i]); campo('direccion').scrollIntoView({ block: 'center' }); } };
+      }).catch(() => {});
       q('#nv-ok').onclick = async () => {
+        const dir = campo('direccion').value.trim();
+        if (dir && dir !== decidida) {
+          let par = [];
+          try { par = await rpc('dsp_parecidas', { p_nv: nv, p_cliente: cliente, p_direccion: dir }); } catch (e) { /* no frena el despacho */ }
+          if (par.length && campo('direccion').value.trim() === dir) {
+            q('#nv-fin').innerHTML = `<div class="msg info">Esa dirección se parece a una que ya existe. ¿Es la misma?</div>${par.map((x, i) => `<button class="s" style="width:100%;margin-bottom:8px;text-align:left" data-p="${i}">Usar: ${h(x.direccion)}</button>`).join('')}<button class="s" style="width:100%" data-p="otra">Es otra: crear con la que escribí</button>`;
+            q('#nv-fin').onclick = e => {
+              const b = e.target.closest('[data-p]'); if (!b) return;
+              q('#nv-fin').onclick = null; q('#nv-fin').innerHTML = '';
+              if (b.dataset.p !== 'otra') usar(par[b.dataset.p]);
+              decidida = campo('direccion').value.trim(); q('#nv-ok').click();
+            };
+            return;
+          }
+        }
         const items = [...v.querySelectorAll('[data-item]:checked')].map(i => i.dataset.item);
         if (!items.length) { msg(q('#nv-fin'), 'err', 'Marca al menos un ítem'); return; }
         q('#nv-ok').disabled = true;
@@ -209,6 +237,52 @@ async function vDespacho(v, id, aviso) {
     enviar(e.target, q('#ds-guamsg'), 'datos', c, {}, 'Datos guardados.');
   };
   if (q('#ds-mal')) q('#ds-mal').onclick = e => enviar(e.target, q('#ds-malmsg'), d.estado === 'entregado' ? 'reabierto' : 'anulado', {}, { motivo: q('#ds-mot').value.trim() }, 'Listo.');
+}
+
+/* ---- Clientes y direcciones ---- */
+function vClientes(v) {
+  v.innerHTML = `<div class="card"><h2>Clientes</h2><div class="fila"><div><label>Nombre o RUT</label><input id="cl-q" autocomplete="off"></div><div class="chico"><button class="s" id="cl-ver">Ver</button></div></div><div id="cl-res" style="margin-top:10px"></div></div>
+  <div class="card"><h2>¿Es la misma dirección? <span class="pill" id="cl-n"></span></h2><div id="cl-pend" class="muted">Cargando…</div></div>`;
+  const q = s => v.querySelector(s);
+  const ver = async () => {
+    if (!q('#cl-q').value.trim()) return;
+    try {
+      const r = await rpc('dsp_clientes', { p_q: q('#cl-q').value });
+      q('#cl-res').innerHTML = r.map(c => `<div class="item" data-rut="${h(c.rut)}"><b>${h(c.razon)}</b><div class="muted">${h(c.rut)} · ${c.dirs} ${c.dirs === 1 ? 'dirección' : 'direcciones'}</div></div>`).join('') || '<p class="muted">Sin resultados.</p>';
+    } catch (e) { msg(q('#cl-res'), 'err', e.message); }
+  };
+  q('#cl-ver').onclick = ver; q('#cl-q').addEventListener('keydown', e => { if (e.key === 'Enter') ver(); });
+  q('#cl-res').onclick = e => { const i = e.target.closest('[data-rut]'); if (i) abrir('clientes', c => vCliente(c, i.dataset.rut)); };
+  const pend = async () => {
+    try {
+      const r = await rpc('dsp_dir_pendientes');
+      q('#cl-n').textContent = r.total; const x = r.pares[0];
+      if (!x) { q('#cl-pend').innerHTML = 'Nada por revisar.'; return; }
+      q('#cl-pend').classList.remove('muted');
+      q('#cl-pend').innerHTML = `<p><b>${h(x.razon)}</b> <span class="muted">${h(x.rut)}</span></p>
+        <div class="linea">${h(x.da)} <span class="pill">${x.va}</span><button class="s" style="width:100%;margin-top:8px" data-d="${x.ia}">Es la misma, queda esta</button></div>
+        <div class="linea">${h(x.db)} <span class="pill">${x.vb}</span><button class="s" style="width:100%;margin-top:8px" data-d="${x.ib}">Es la misma, queda esta</button></div>
+        <button class="s" style="width:100%" data-d="">Son distintas</button><div id="cl-msg"></div>`;
+      q('#cl-pend').onclick = async e => {
+        const b = e.target.closest('[data-d]'); if (!b) return;
+        q('#cl-pend').onclick = null;
+        try { await rpc('dsp_dir_decidir', { p_a: x.ia, p_b: x.ib, p_queda: b.dataset.d ? Number(b.dataset.d) : null }); pend(); }
+        catch (er) { msg(q('#cl-msg'), 'err', er.message); }
+      };
+    } catch (e) { msg(q('#cl-pend'), 'err', e.message); }
+  };
+  pend();
+}
+async function vCliente(v, rut) {
+  v.innerHTML = '<div class="card muted">Cargando…</div>';
+  let c; try { c = await rpc('dsp_cliente', { p_rut: rut }); } catch (e) { msg(v, 'err', e.message); return; }
+  v.innerHTML = `<div class="card"><h2>${h(c.razon)}</h2><div class="muted">RUT ${h(c.rut)}${c.nombres.length ? ' · En Monday: ' + c.nombres.map(h).join(' / ') : ''}</div></div>
+  <div class="card"><h2>Direcciones <span class="pill">${c.direcciones.length}</span></h2>${c.direcciones.map(d => `<div class="linea${d.oculta ? ' hecha' : ''}"><b>${h(d.direccion)}</b><div class="muted">${[d.comuna, d.region].filter(Boolean).map(h).join(', ')}</div><div class="muted">${[d.destinatario, d.telefono].filter(Boolean).map(h).join(' · ')}</div><div class="muted">${d.veces} ${d.veces === 1 ? 'vez' : 'veces'} · última ${new Date(d.ultima).toLocaleDateString('es-CL')}</div>${d.variantes.length ? `<div class="muted">También escrita: ${d.variantes.map(h).join(' / ')}</div>` : ''}<button class="s" style="margin-top:8px" data-o="${d.id}" data-x="${d.oculta ? '' : '1'}">${d.oculta ? 'Volver a sugerir' : 'No sugerir más'}</button></div>`).join('') || '<p class="muted">Sin direcciones todavía.</p>'}<div id="ct-msg"></div></div>`;
+  v.onclick = async e => {
+    const b = e.target.closest('[data-o]'); if (!b) return;
+    try { await rpc('dsp_dir_ocultar', { p_id: Number(b.dataset.o), p_oculta: !!b.dataset.x }); abrir('clientes', x => vCliente(x, rut)); }
+    catch (er) { msg(v.querySelector('#ct-msg'), 'err', er.message); }
+  };
 }
 
 /* ---- Historial ---- */
