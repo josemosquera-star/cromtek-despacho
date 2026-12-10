@@ -1,0 +1,8 @@
+{
+  "name": "Despachos Cromtek",
+  "short_name": "Despachos",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f2f4f6",
+  "theme_color": "#14324a"
+}

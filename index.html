@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Despachos Cromtek</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#14324a">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root { --azul:#14324a; --azul2:#1f5a85; --gris:#f2f4f6; --borde:#d6dbe0; --ok:#1b7f4b; --mal:#b3261e; --txt:#1c2733; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--txt); background:var(--gris); font-size:16px; }
+  header { background:var(--azul); color:#fff; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:5; }
+  header b { font-size:18px; }
+  header small { opacity:.8; }
+  nav { display:flex; overflow-x:auto; background:#fff; border-bottom:1px solid var(--borde); position:sticky; top:48px; z-index:4; }
+  nav button { flex:1 0 auto; border:0; background:none; padding:12px 14px; font-size:15px; color:#556; border-bottom:3px solid transparent; }
+  nav button.on { color:var(--azul); border-bottom-color:var(--azul2); font-weight:600; }
+  main { padding:14px; max-width:760px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:14px; margin-bottom:12px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  label { display:block; font-size:13px; color:#556; margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:11px; font-size:16px; border:1px solid var(--borde); border-radius:8px; background:#fff; }
+  .fila { display:flex; gap:8px; align-items:flex-end; }
+  .fila > * { flex:1; }
+  .fila > .chico { flex:0 0 90px; }
+  button.p { background:var(--azul2); color:#fff; border:0; border-radius:8px; padding:12px 16px; font-size:16px; font-weight:600; width:100%; margin-top:12px; }
+  button.s { background:#fff; color:var(--azul2); border:1px solid var(--azul2); border-radius:8px; padding:10px 14px; font-size:15px; }
+  button:disabled { opacity:.5; }
+  .res { border-top:1px solid var(--borde); }
+  .item { padding:10px 2px; border-bottom:1px solid var(--borde); cursor:pointer; }
+  .item:active { background:#eef3f8; }
+  .sku { font-weight:600; font-family: ui-monospace, Menlo, monospace; font-size:14px; }
+  .desc { font-size:14px; color:#445; }
+  .num { font-weight:700; font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:20px; background:#e8eef4; color:var(--azul); margin-left:6px; }
+  .pill.mal { background:#fbe9e7; color:var(--mal); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:8px 4px; border-bottom:1px solid var(--borde); text-align:left; vertical-align:top; }
+  th { font-size:12px; color:#667; font-weight:600; }
+  td.n, th.n { text-align:right; }
+  .msg { padding:10px 12px; border-radius:8px; margin:10px 0; font-size:15px; }
+  .msg.ok { background:#e6f4ec; color:var(--ok); }
+  .msg.err { background:#fbe9e7; color:var(--mal); }
+  .msg.info { background:#e8eef4; color:var(--azul); }
+  .linea { border:1px solid var(--borde); border-radius:8px; padding:10px; margin:8px 0; }
+  .linea.hecha { opacity:.55; }
+  .seg { display:flex; gap:6px; margin-top:6px; }
+  .seg button { flex:1; padding:9px; border:1px solid var(--borde); background:#fff; border-radius:8px; font-size:14px; }
+  .seg button.on { background:var(--azul2); color:#fff; border-color:var(--azul2); }
+  .oculto { display:none !important; }
+  .picker { position:relative; }
+  .lista { position:absolute; left:0; right:0; background:#fff; border:1px solid var(--borde); border-radius:8px; max-height:300px; overflow:auto; z-index:10; box-shadow:0 6px 18px rgba(0,0,0,.12); }
+  .lista .item { padding:10px; }
+  .muted { color:#778; font-size:13px; }
+  #login { max-width:380px; margin:40px auto; }
+  textarea { font-family:inherit; min-height:60px; }
+  .elige { display:flex; gap:10px; align-items:flex-start; }
+  .elige input { width:22px; height:22px; flex:none; margin-top:2px; }
+</style>
+</head>
+<body>
+<header><b>Despachos Cromtek</b><small id="quien"></small></header>
+<nav id="nav" class="oculto"></nav>
+<main>
+  <div id="login" class="card oculto">
+    <h2>Entrar</h2>
+    <label>Correo</label><input id="lg-email" type="email" autocomplete="username">
+    <label>Clave</label><input id="lg-clave" type="password" autocomplete="current-password">
+    <button class="p" id="lg-btn">Entrar</button>
+    <div id="lg-msg"></div>
+  </div>
+  <div id="vista"></div>
+</main>
+
+<script>
+const SUPA_URL = 'https://edvcwpzwwupzjnvjbpzn.supabase.co';
+const SUPA_KEY = 'sb_publishable_A1UuO2A909t8dFbdtbFS6w_kJc9Y0LN';
+const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+let YO = null;
+
+const $ = s => document.querySelector(s);
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function msg(el, tipo, texto) { if (el) el.innerHTML = `<div class="msg ${tipo}">${h(texto)}</div>`; }
+async function rpc(fn, args) {
+  const { data, error } = await sb.rpc(fn, args || {});
+  if (error) throw new Error(error.message);
+  return data;
+}
+const fecha = f => new Date(f).toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short' });
+const EST = { preparado: 'Preparado', en_reparto: 'En reparto', entregado: 'Entregado', anulado: 'Anulado' };
+const TIPO = { preparado: 'Preparado', datos: 'Datos corregidos', en_reparto: 'En reparto', entregado: 'Entregado', reabierto: 'Reabierto', anulado: 'Anulado', nota: 'Nota' };
+const CAMPOS = { destinatario: 'Destinatario', telefono: 'Teléfono', direccion: 'Dirección', comuna: 'Comuna', region: 'Región' };
+const ENVIO = { guia: 'N° de guía (Laudus)', transportista: 'Transportista', tracking: 'Tracking' };
+const ETQ = { ...CAMPOS, ...ENVIO, nota: 'Nota' };
+const form = (campos, d, pre) => Object.entries(campos).map(([k, t]) => `<label>${t}</label><input id="${pre}-${k}" data-k="${k}" value="${h(d[k] || '')}" autocomplete="off">`).join('');
+const leer = (raiz) => Object.fromEntries([...raiz.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.trim()]));
+const titulo = d => `NV ${h(d.nv)}${d.parcial ? ' <span class="pill">' + h(d.parcial) + '</span>' : ''}`;
+
+/* =================== VISTAS =================== */
+const VISTAS = {
+  abiertos: { t: 'Abiertos', f: vAbiertos },
+  nuevo: { t: 'Nuevo', f: vNuevo },
+  historial: { t: 'Historial', f: vHistorial },
+};
+// Cada vista recibe un contenedor nuevo: lo que llegue tarde de una vista anterior no pisa la actual.
+function abrir(k, f, hash) {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  const c = document.createElement('div');
+  $('#vista').replaceChildren(c);
+  f(c);
+  if (hash) location.hash = hash;
+  scrollTo(0, 0);
+}
+function ir(k) { abrir(k, VISTAS[k].f, k); }
+function verDespacho(id, aviso) { abrir('abiertos', c => vDespacho(c, id, aviso)); }
+
+/* ---- Abiertos ---- */
+async function vAbiertos(v) {
+  v.innerHTML = '<div class="card muted">Cargando…</div>';
+  try {
+    const r = await rpc('dsp_lista');
+    const bloque = (e) => { const x = r.filter(d => d.estado === e); return `<div class="card"><h2>${EST[e]} <span class="pill">${x.length}</span></h2>${x.map(d => `<div class="item" data-id="${d.id}"><b>${titulo(d)}</b><div class="desc">${h(d.cliente || '')}</div><div class="muted">${(d.items || []).map(h).join(' · ')}</div>${d.datos.guia || d.datos.tracking ? `<div class="muted">${d.datos.guia ? 'Guía ' + h(d.datos.guia) : ''}${d.datos.tracking ? ' · Tracking ' + h(d.datos.tracking) : ''}</div>` : ''}</div>`).join('') || '<p class="muted">Nada.</p>'}</div>`; };
+    v.innerHTML = bloque('preparado') + bloque('en_reparto');
+    v.onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
+  } catch (e) { msg(v, 'err', e.message); }
+}
+
+/* ---- Nuevo despacho ---- */
+function vNuevo(v) {
+  let nv = null;
+  v.innerHTML = `<div class="card"><h2>Nuevo despacho</h2>
+    <div class="fila"><div><label>Número de NV o parcial (NV13103-1)</label><input id="nv-nv" autocomplete="off"></div><div class="chico"><button class="s" id="nv-cargar">Cargar</button></div></div>
+    <div id="nv-msg"></div><div id="nv-cuerpo"></div></div>`;
+  const q = s => v.querySelector(s);
+  const cargar = async () => {
+    const texto = q('#nv-nv').value.trim(); if (!texto) return;
+    q('#nv-cuerpo').innerHTML = ''; q('#nv-cargar').disabled = true; msg(q('#nv-msg'), 'info', 'Consultando Monday…');
+    try {
+      const r = await rpc('dsp_monday_nv', { p_nv: texto });
+      nv = texto; q('#nv-msg').innerHTML = '';
+      if (!r.items.length) { msg(q('#nv-msg'), 'err', `La NV ${r.nv} no está en Abastecimiento. Revisa el número o prueba con la NV gemela.`); return; }
+      const dir = Object.keys(r.datos).length;
+      q('#nv-cuerpo').innerHTML = `<p class="muted">Marca lo que va en este despacho.</p>` + r.items.map(i => `<label class="linea elige" style="font-size:16px;color:inherit"><input type="checkbox" data-item="${h(i.item)}"><span><b>${h(i.nombre)}</b><span class="desc" style="display:block">${h(i.cliente || '')}</span><span class="muted" style="display:block">${h(i.grupo || '')}${i.facturar ? ' · ' + h(i.facturar) : ''}</span>${(i.previos || []).length ? `<span class="pill mal" style="margin-left:0">ya está en el despacho ${i.previos.map(p => '#' + p.id + ' (' + (EST[p.estado] || p.estado).toLowerCase() + ')').join(', ')}</span>` : ''}</span></label>`).join('') +
+        `<h2 style="margin-top:16px">¿A dónde va?</h2>${dir ? '<div class="msg info">Dirección tentativa, la que trae Zoho. Revísala y corrige lo que haga falta.</div>' : '<div class="msg info">Monday aún no tiene dirección para esta NV. Escríbela si la sabes.</div>'}
+        <div id="nv-datos">${form(CAMPOS, r.datos, 'nv')}<label>Nota (opcional)</label><input data-k="nota"></div>
+        <button class="p" id="nv-ok">Crear despacho</button><div id="nv-fin"></div>`;
+      q('#nv-ok').onclick = async () => {
+        const items = [...v.querySelectorAll('[data-item]:checked')].map(i => i.dataset.item);
+        if (!items.length) { msg(q('#nv-fin'), 'err', 'Marca al menos un ítem'); return; }
+        q('#nv-ok').disabled = true;
+        const par = /-\s*\d+\s*$/.test(nv) ? nv.toUpperCase().replace(/\s/g, '') : null;
+        try { const id = await rpc('dsp_crear', { p_nv: nv, p_parcial: par, p_items: items, p_datos: leer(q('#nv-datos')) }); verDespacho(id, 'Despacho creado.'); }
+        catch (e) { msg(q('#nv-fin'), 'err', e.message); q('#nv-ok').disabled = false; }
+      };
+    } catch (e) { msg(q('#nv-msg'), 'err', e.message); }
+    finally { q('#nv-cargar').disabled = false; }
+  };
+  q('#nv-cargar').onclick = cargar;
+  q('#nv-nv').addEventListener('keydown', e => { if (e.key === 'Enter') cargar(); });
+}
+
+/* ---- Un despacho ---- */
+async function vDespacho(v, id, aviso) {
+  v.innerHTML = '<div class="card muted">Cargando…</div>';
+  let d; try { d = await rpc('dsp_despacho', { p_id: id }); } catch (e) { msg(v, 'err', e.message); return; }
+  if (!d) { msg(v, 'err', 'Ese despacho no existe'); return; }
+  const q = s => v.querySelector(s);
+  const abierto = d.estado === 'preparado' || d.estado === 'en_reparto';
+  const dudosos = d.items.filter(i => !i.servicio);
+  const el = { completo: null, servicio: {} };
+  v.innerHTML = `<div class="card"><h2>${titulo(d)} <span class="pill${d.estado === 'anulado' ? ' mal' : ''}">${EST[d.estado]}${d.estado === 'entregado' && !d.completo ? ' (parcial)' : ''}</span></h2>
+    <div id="ds-aviso"></div><div class="desc">${h(d.cliente || '')}</div>
+    ${d.items.map(i => `<div class="item" style="cursor:default">${h(i.nombre)}</div>`).join('')}</div>
+  ${d.estado === 'preparado' ? `<div class="card"><h2>Sale a reparto</h2><div id="ds-envio">${form(ENVIO, d.datos, 'ds')}</div><button class="p" id="ds-rep">En reparto</button><div id="ds-repmsg"></div></div>` : ''}
+  ${abierto ? `<div class="card"><h2>Entregado</h2>
+    <label>¿Con esto salió todo?</label><div class="seg" data-g="completo"><button data-x="1">Sí, todo</button><button data-x="0">Es parcial</button></div>
+    <div id="ds-serv" class="oculto">${dudosos.map(i => `<label>¿Requiere servicio técnico? <b>${h(i.nombre)}</b> <span class="muted">(Monday no lo dice)</span></label><div class="seg" data-g="${h(i.item)}"><button data-x="SI">Sí</button><button data-x="NO">No</button></div>`).join('')}</div>
+    <button class="p" id="ds-ent">Marcar entregado</button><div id="ds-entmsg"></div></div>` : ''}
+  <div class="card"><h2>Datos de entrega</h2>${d.estado === 'anulado' ? '' : `<div id="ds-datos">${form({ ...CAMPOS, ...(d.estado === 'preparado' ? {} : ENVIO) }, d.datos, 'dd')}<label>Nota</label><input data-k="nota" value="${h(d.datos.nota || '')}"></div><button class="s" id="ds-gua" style="width:100%;margin-top:12px">Guardar datos</button>`}<div id="ds-guamsg"></div></div>
+  <div class="card"><h2>Historia</h2>${d.eventos.map(e => `<div class="item" style="cursor:default"><b>${TIPO[e.tipo] || h(e.tipo)}</b> <span class="muted">${fecha(e.creado)} · ${h(e.usuario)}</span>${e.extra.motivo ? `<div class="desc">${h(e.extra.motivo)}</div>` : ''}${Object.keys(e.datos).length ? `<div class="muted">${Object.entries(e.datos).filter(([, x]) => x).map(([k, x]) => `${ETQ[k] || k}: ${h(x)}`).join(' · ')}</div>` : ''}</div>`).join('')}
+    ${d.estado === 'anulado' ? '' : `<details style="margin-top:10px"><summary class="muted">${d.estado === 'entregado' ? 'Reabrir (me equivoqué)' : 'Anular este despacho'}</summary><label>Motivo</label><input id="ds-mot"><button class="s" id="ds-mal" style="width:100%;margin-top:8px">${d.estado === 'entregado' ? 'Reabrir' : 'Anular'}</button><div id="ds-malmsg"></div></details>`}</div>`;
+  if (aviso) msg(q('#ds-aviso'), 'ok', aviso);
+  const enviar = async (btn, elMsg, tipo, datos, extra, ok) => {
+    btn.disabled = true;
+    try { await rpc('dsp_evento', { p_id: id, p_tipo: tipo, p_datos: datos || {}, p_extra: extra || {} }); verDespacho(id, ok); }
+    catch (e) { msg(elMsg, 'err', e.message); btn.disabled = false; }
+  };
+  // solo lo que cambió: así la historia dice qué se corrigió
+  const cambios = raiz => Object.fromEntries(Object.entries(leer(raiz)).filter(([k, x]) => x !== (d.datos[k] || '')));
+  v.querySelectorAll('.seg').forEach(s => s.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    [...s.children].forEach(x => x.classList.toggle('on', x === b));
+    if (s.dataset.g === 'completo') { el.completo = b.dataset.x === '1'; q('#ds-serv').classList.toggle('oculto', !el.completo); }
+    else el.servicio[s.dataset.g] = b.dataset.x;
+  });
+  if (q('#ds-rep')) q('#ds-rep').onclick = e => enviar(e.target, q('#ds-repmsg'), 'en_reparto', { ...cambios(q('#ds-datos')), ...cambios(q('#ds-envio')) }, {}, 'Quedó en reparto.');
+  if (q('#ds-ent')) q('#ds-ent').onclick = e => {
+    if (el.completo === null) { msg(q('#ds-entmsg'), 'err', 'Elige si salió todo o es parcial'); return; }
+    const f = el.completo && dudosos.find(i => !el.servicio[i.item]);
+    if (f) { msg(q('#ds-entmsg'), 'err', `Falta elegir si "${f.nombre}" requiere servicio`); return; }
+    const envio = q('#ds-envio') ? cambios(q('#ds-envio')) : {};
+    enviar(e.target, q('#ds-entmsg'), 'entregado', { ...cambios(q('#ds-datos')), ...envio }, { completo: el.completo, servicio: el.completo ? el.servicio : {} }, 'Entregado. Sigue marcándolo también en Monday.');
+  };
+  if (q('#ds-gua')) q('#ds-gua').onclick = e => {
+    const c = cambios(q('#ds-datos'));
+    if (!Object.keys(c).length) { msg(q('#ds-guamsg'), 'info', 'No hay cambios que guardar'); return; }
+    enviar(e.target, q('#ds-guamsg'), 'datos', c, {}, 'Datos guardados.');
+  };
+  if (q('#ds-mal')) q('#ds-mal').onclick = e => enviar(e.target, q('#ds-malmsg'), d.estado === 'entregado' ? 'reabierto' : 'anulado', {}, { motivo: q('#ds-mot').value.trim() }, 'Listo.');
+}
+
+/* ---- Historial ---- */
+function vHistorial(v) {
+  v.innerHTML = `<div class="card"><h2>Historial</h2><div class="fila"><div><label>NV, cliente, guía o tracking</label><input id="hs-q"></div><div class="chico"><button class="s" id="hs-ver">Ver</button></div></div><div id="hs-res" style="margin-top:10px"></div></div>`;
+  const q = s => v.querySelector(s);
+  const ver = async () => {
+    try {
+      const r = await rpc('dsp_historial', { p_q: q('#hs-q').value });
+      q('#hs-res').innerHTML = r.map(d => `<div class="item" data-id="${d.id}"><b>${titulo(d)}</b> <span class="pill${d.estado === 'anulado' ? ' mal' : ''}">${EST[d.estado]}${d.estado === 'entregado' && !d.completo ? ' (parcial)' : ''}</span><div class="desc">${h(d.cliente || '')}</div><div class="muted">${fecha(d.actualizado)}${d.datos.guia ? ' · Guía ' + h(d.datos.guia) : ''}</div></div>`).join('') || '<p class="muted">Sin resultados.</p>';
+    } catch (e) { msg(q('#hs-res'), 'err', e.message); }
+  };
+  q('#hs-res').onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
+  q('#hs-ver').onclick = ver; q('#hs-q').addEventListener('keydown', e => { if (e.key === 'Enter') ver(); });
+  ver();
+}
+
+/* ---- Usuarios (solo administrador) ---- */
+async function usuarios(cuerpo) {
+  const { data, error } = await sb.functions.invoke('usuarios', { body: cuerpo });
+  if (error) {
+    let t = 'No se pudo conectar. Intenta de nuevo.';
+    try { t = (await error.context.json()).error || t; } catch (e) { /* sin detalle */ }
+    throw new Error(t);
+  }
+  return data;
+}
+async function vUsuarios(v, aviso) {
+  v.innerHTML = '<div class="card muted">Cargando…</div>';
+  let r; try { r = await usuarios({ accion: 'listar' }); } catch (e) { msg(v, 'err', e.message); return; }
+  v.innerHTML = `<div class="card"><h2>Usuarios</h2><div id="us-aviso"></div>${r.map((u, i) => `<div class="linea"><b>${h(u.nombre)}</b> <span class="pill${u.activo && u.con_clave ? '' : ' mal'}">${!u.activo ? 'sin acceso' : !u.con_clave ? 'falta su clave' : h(u.rol)}</span><div class="muted">${h(u.email)}</div>
+    ${u.rol === 'admin' ? '' : `<details><summary class="muted">${u.con_clave ? 'Cambiar clave o acceso' : 'Poner clave'}</summary><label>Clave nueva (8 o más)</label><input type="password" autocomplete="new-password" id="us-c${i}"><button class="s" style="width:100%;margin-top:8px" data-a="clave" data-i="${i}">Guardar clave</button><button class="s" style="width:100%;margin-top:8px" data-a="acceso" data-i="${i}">${u.activo ? 'Quitar acceso' : 'Devolver acceso'}</button><div id="us-m${i}"></div></details>`}</div>`).join('')}</div>
+  <div class="card"><h2>Agregar a alguien</h2><label>Nombre</label><input id="us-nombre" autocomplete="off"><label>Correo Cromtek</label><input id="us-email" type="email" autocomplete="off"><label>Clave (8 o más)</label><input id="us-clave" type="password" autocomplete="new-password"><button class="p" id="us-ok">Agregar</button><div id="us-msg"></div></div>`;
+  const q = s => v.querySelector(s);
+  if (aviso) msg(q('#us-aviso'), 'ok', aviso);
+  const mandar = async (b, elMsg, cuerpo, ok) => {
+    b.disabled = true;
+    try { await usuarios({ accion: 'guardar', ...cuerpo }); abrir('usuarios', c => vUsuarios(c, ok)); }
+    catch (e) { msg(elMsg, 'err', e.message); b.disabled = false; }
+  };
+  q('#us-ok').onclick = e => mandar(e.target, q('#us-msg'), { nuevo: true, nombre: q('#us-nombre').value, email: q('#us-email').value, clave: q('#us-clave').value }, 'Usuario agregado.');
+  v.onclick = e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const i = b.dataset.i, u = r[i], m = q('#us-m' + i);
+    if (b.dataset.a === 'clave') mandar(b, m, { email: u.email, clave: q('#us-c' + i).value }, `Clave de ${u.nombre} guardada.`);
+    else mandar(b, m, { email: u.email, activo: !u.activo }, `${u.nombre}: ${u.activo ? 'sin acceso' : 'con acceso'}.`);
+  };
+}
+
+/* =================== INICIO =================== */
+async function arrancar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('#login').classList.remove('oculto'); $('#nav').classList.add('oculto'); $('#vista').innerHTML = ''; $('#quien').textContent = ''; return; }
+  try {
+    YO = await rpc('dsp_yo');
+    if (!YO) throw new Error('Tu usuario no está habilitado en Despachos');
+    if (YO.rol === 'admin') VISTAS.usuarios = { t: 'Usuarios', f: vUsuarios }; else delete VISTAS.usuarios;
+  } catch (e) { $('#login').classList.remove('oculto'); msg($('#lg-msg'), 'err', e.message); await sb.auth.signOut(); return; }
+  $('#login').classList.add('oculto');
+  $('#quien').innerHTML = `${h(YO.nombre)} · <a href="#" id="salir" style="color:#cfe">salir</a>`;
+  $('#salir').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); arrancar(); };
+  const nav = $('#nav'); nav.classList.remove('oculto');
+  nav.innerHTML = Object.entries(VISTAS).map(([k, x]) => `<button data-k="${k}">${x.t}</button>`).join('');
+  nav.onclick = e => { const b = e.target.closest('button'); if (b) ir(b.dataset.k); };
+  ir(VISTAS[location.hash.slice(1)] ? location.hash.slice(1) : 'abiertos');
+}
+$('#lg-btn').onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({ email: $('#lg-email').value.trim(), password: $('#lg-clave').value });
+  if (error) { msg($('#lg-msg'), 'err', 'Correo o clave incorrectos'); return; }
+  $('#lg-msg').innerHTML = ''; arrancar();
+};
+$('#lg-clave').addEventListener('keydown', e => { if (e.key === 'Enter') $('#lg-btn').click(); });
+arrancar();
+</script>
+</body>
+</html>
