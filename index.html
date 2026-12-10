@@ -218,7 +218,7 @@ function vHistorial(v) {
   const ver = async () => {
     try {
       const r = await rpc('dsp_historial', { p_q: q('#hs-q').value });
-      q('#hs-res').innerHTML = r.map(d => `<div class="item" data-id="${d.id}"><b>${titulo(d)}</b> <span class="pill${d.estado === 'anulado' ? ' mal' : ''}">${EST[d.estado]}${d.estado === 'entregado' && !d.completo ? ' (parcial)' : ''}</span><div class="desc">${h(d.cliente || '')}</div><div class="muted">${fecha(d.actualizado)}${d.datos.guia ? ' · Guía ' + h(d.datos.guia) : ''}</div></div>`).join('') || '<p class="muted">Sin resultados.</p>';
+      q('#hs-res').innerHTML = r.map(d => d.monday ? `<div class="item" style="cursor:default"><b>${titulo(d)}</b> <span class="pill">Historia Monday</span><div class="desc">${h(d.cliente || '')} · ${h(d.nombre || '')}</div><div class="muted">${fecha(d.actualizado)}${d.datos.guia ? ' · Guía ' + h(d.datos.guia) : ''}${d.datos.tracking ? ' · Tracking ' + h(d.datos.tracking) : ''}</div>${d.datos.direccion ? `<div class="muted">${h([d.datos.destinatario, d.datos.direccion].filter(Boolean).join(' · '))}</div>` : ''}</div>` : `<div class="item" data-id="${d.id}"><b>${titulo(d)}</b> <span class="pill${d.estado === 'anulado' ? ' mal' : ''}">${EST[d.estado]}${d.estado === 'entregado' && !d.completo ? ' (parcial)' : ''}</span><div class="desc">${h(d.cliente || '')}</div><div class="muted">${fecha(d.actualizado)}${d.datos.guia ? ' · Guía ' + h(d.datos.guia) : ''}</div></div>`).join('') || '<p class="muted">Sin resultados.</p>';
     } catch (e) { msg(q('#hs-res'), 'err', e.message); }
   };
   q('#hs-res').onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
