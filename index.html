@@ -89,6 +89,7 @@
   <div id="vista"></div>
 </main>
 <div id="etiqueta"></div>
+<datalist id="lista-transp"></datalist>
 
 <script>
 const SUPA_URL = 'https://edvcwpzwwupzjnvjbpzn.supabase.co';
@@ -110,7 +111,7 @@ const TIPO = { preparado: 'Preparado', datos: 'Datos corregidos', en_reparto: 'E
 const CAMPOS = { destinatario: 'Destinatario', telefono: 'Teléfono', direccion: 'Dirección', comuna: 'Comuna', region: 'Región' };
 const ENVIO = { guia: 'N° de guía (Laudus)', transportista: 'Transportista', tracking: 'Tracking' };
 const ETQ = { ...CAMPOS, ...ENVIO, nota: 'Nota' };
-const form = (campos, d, pre) => Object.entries(campos).map(([k, t]) => `<label>${t}</label><input id="${pre}-${k}" data-k="${k}" value="${h(d[k] || '')}" autocomplete="off">`).join('');
+const form = (campos, d, pre) => Object.entries(campos).map(([k, t]) => `<label>${t}</label><input id="${pre}-${k}" data-k="${k}" value="${h(d[k] || '')}" autocomplete="off"${k === 'transportista' ? ' list="lista-transp"' : ''}>`).join('');
 const leer = (raiz) => Object.fromEntries([...raiz.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.trim()]));
 const titulo = d => `NV ${h(d.nv)}${d.parcial ? ' <span class="pill">' + h(d.parcial) + '</span>' : ''}`;
 
@@ -390,6 +391,7 @@ async function arrancar() {
   try {
     YO = await rpc('dsp_yo');
     if (!YO) throw new Error('Tu usuario no está habilitado en Despachos');
+    rpc('dsp_transportistas').then(l => { $('#lista-transp').innerHTML = l.map(x => `<option value="${h(x)}">`).join(''); }).catch(() => {});
     if (YO.rol === 'admin') VISTAS.usuarios = { t: 'Usuarios', f: vUsuarios }; else delete VISTAS.usuarios;
   } catch (e) { $('#login').classList.remove('oculto'); msg($('#lg-msg'), 'err', e.message); await sb.auth.signOut(); return; }
   $('#login').classList.add('oculto');
