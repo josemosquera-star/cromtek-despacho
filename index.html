@@ -58,15 +58,18 @@
   textarea { font-family:inherit; min-height:60px; }
   #etiqueta { display:none; }
   @media print {
-    @page { margin:5mm; }
-    body { background:#fff; }
+    @page { size: letter portrait; margin: 14mm; }
+    html, body { background:#fff; margin:0; }
     body > *:not(#etiqueta) { display:none !important; }
-    #etiqueta { display:block; font-size:14pt; color:#000; overflow-wrap:anywhere; }
-    .e-rem { font-size:10pt; border-bottom:1px solid #000; padding-bottom:2mm; margin-bottom:3mm; }
-    .e-des { font-size:20pt; font-weight:700; }
-    .e-dir { font-size:16pt; margin-top:2mm; }
-    .e-cli { margin-top:1mm; }
-    .e-pie { border-top:1px solid #000; margin-top:4mm; padding-top:2mm; font-weight:700; }
+    #etiqueta { display:block; box-sizing:border-box; width:100%; height:120mm; border:2px solid #000; padding:8mm 10mm; color:#000;
+      font-family: Arial, Helvetica, sans-serif; overflow:hidden; overflow-wrap:anywhere; page-break-inside:avoid; }
+    .e-rem { font-size:12pt; border-bottom:1.5px solid #000; padding-bottom:3mm; margin-bottom:5mm; }
+    .e-para { font-size:11pt; letter-spacing:.08em; }
+    .e-des { font-size:30pt; font-weight:700; line-height:1.1; }
+    .e-cli { font-size:16pt; margin-top:2mm; }
+    .e-dir { font-size:20pt; margin-top:3mm; line-height:1.2; }
+    .e-com { font-size:22pt; font-weight:700; margin-top:2mm; }
+    .e-pie { border-top:1.5px solid #000; margin-top:6mm; padding-top:3mm; font-size:18pt; font-weight:700; }
   }
   .elige { display:flex; gap:10px; align-items:flex-start; }
   .elige input { width:22px; height:22px; flex:none; margin-top:2px; }
@@ -254,7 +257,7 @@ async function vDespacho(v, id, aviso) {
   if (aviso) msg(q('#ds-aviso'), 'ok', aviso);
   if (q('#ds-etq')) q('#ds-etq').onclick = () => {
     const x = { ...d.datos, ...(q('#ds-datos') ? leer(q('#ds-datos')) : {}), ...(q('#ds-envio') ? leer(q('#ds-envio')) : {}) };
-    $('#etiqueta').innerHTML = `<div class="e-rem">Remitente: Cromtek</div><div class="e-des">${h(x.destinatario || d.cliente || '')}</div>${x.destinatario && d.cliente ? `<div class="e-cli">${h(d.cliente)}</div>` : ''}<div class="e-dir">${h(x.direccion || '')}</div><div class="e-dir">${h([x.comuna, x.region].filter(Boolean).join(', '))}</div>${x.telefono ? `<div class="e-cli">Tel. ${h(x.telefono)}</div>` : ''}<div class="e-pie">NV ${h(d.parcial || d.nv)}${x.guia ? ' · Guía ' + h(x.guia) : ''}${x.transportista ? ' · ' + h(x.transportista) : ''}</div>`;
+    $('#etiqueta').innerHTML = `<div class="e-rem">Remitente: <b>Cromtek</b></div><div class="e-para">DESTINATARIO</div><div class="e-des">${h(x.destinatario || d.cliente || '')}</div>${x.destinatario && d.cliente ? `<div class="e-cli">${h(d.cliente)}</div>` : ''}<div class="e-dir">${h(x.direccion || '')}</div><div class="e-com">${h([x.comuna, x.region].filter(Boolean).join(', '))}</div>${x.telefono ? `<div class="e-cli">Tel. ${h(x.telefono)}</div>` : ''}<div class="e-pie">NV ${h(d.parcial || d.nv)}${x.guia ? ' · Guía ' + h(x.guia) : ''}${x.transportista ? ' · ' + h(x.transportista) : ''}</div>`;
     if (!x.direccion) { msg(q('#ds-aviso'), 'err', 'Falta la dirección: escríbela en «Datos de entrega» antes de imprimir.'); scrollTo(0, 0); return; }
     window.print();
   };
