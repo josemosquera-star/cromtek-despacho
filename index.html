@@ -92,9 +92,10 @@
 <datalist id="lista-transp"></datalist>
 
 <script>
-const SUPA_URL = 'https://edvcwpzwwupzjnvjbpzn.supabase.co';
-const SUPA_KEY = 'sb_publishable_A1UuO2A909t8dFbdtbFS6w_kJc9Y0LN';
-const sb = supabase.createClient(SUPA_URL, SUPA_KEY);
+const SUPA_URL = 'https://neeugizzxvxriewwrzqy.supabase.co';   // cromtek-operaciones
+const SUPA_KEY = 'sb_publishable_XeOYwDbGj_Y78QDVsjdfOQ_D1-GxTry';
+// Las rpc dsp_* viven en el esquema despacho; las funciones Edge (usuarios) quedan en SUPA_URL/functions/v1/
+const sb = supabase.createClient(SUPA_URL, SUPA_KEY, { db: { schema: 'despacho' } });
 let YO = null;
 
 const $ = s => document.querySelector(s);
