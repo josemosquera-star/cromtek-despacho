@@ -71,9 +71,18 @@
     .e-com { font-size:22pt; font-weight:700; margin-top:2mm; }
     .e-pie { border-top:1.5px solid #000; margin-top:6mm; padding-top:3mm; font-size:18pt; font-weight:700; }
   }
+  #etiqueta.termica { box-sizing:border-box; width:96mm; height:58mm; overflow:visible; border:0; padding:0; font-family:Arial,Helvetica,sans-serif; line-height:1.15; overflow-wrap:normal; transform-origin:top left; transform:translateX(58mm) rotate(90deg); }
+  .termica .e-rem { font-size:.8em; border-bottom:1.5px solid #000; padding-bottom:.2em; margin-bottom:.2em; }
+  .termica .e-para { font-size:.7em; letter-spacing:.08em; }
+  .termica .e-des { font-size:1.5em; font-weight:700; line-height:1.05; }
+  .termica .e-cli { font-size:.9em; margin-top:.1em; }
+  .termica .e-dir { font-size:1.1em; margin-top:.15em; line-height:1.1; }
+  .termica .e-com { font-size:1.25em; font-weight:700; margin-top:.1em; }
+  .termica .e-pie { font-size:1em; font-weight:700; border-top:1.5px solid #000; margin-top:.25em; padding-top:.2em; }
   .elige { display:flex; gap:10px; align-items:flex-start; }
   .elige input { width:22px; height:22px; flex:none; margin-top:2px; }
 </style>
+<style id="pagina-etq"></style>
 </head>
 <body>
 <header><b>Despachos Cromtek</b><small id="quien"></small></header>
@@ -99,6 +108,15 @@ const sb = supabase.createClient(SUPA_URL, SUPA_KEY, { db: { schema: 'despacho' 
 let YO = null;
 
 const $ = s => document.querySelector(s);
+// Busca la letra más grande (30 a 8 pt) con la que la etiqueta térmica no se sale.
+function ajustarLetra(el) {
+  el.style.display = 'block'; el.style.visibility = 'hidden';
+  for (let pt = 30; pt >= 8; pt -= 0.5) {
+    el.style.fontSize = pt + 'pt';
+    if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) break;
+  }
+  el.style.display = el.style.visibility = '';
+}
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function msg(el, tipo, texto) { if (el) el.innerHTML = `<div class="msg ${tipo}">${h(texto)}</div>`; }
 async function rpc(fn, args) {
@@ -247,7 +265,7 @@ async function vDespacho(v, id, aviso) {
     <div id="ds-aviso"></div><div class="desc">${h(d.cliente || '')}</div>
     ${d.items.map(i => `<div class="item" style="cursor:default">${h(i.nombre)}</div>`).join('')}
     ${d.monday && d.monday.pendientes ? `<div class="msg ${d.monday.error ? 'err' : 'info'}">Monday: ${d.monday.error ? 'no se ha podido actualizar (' + h(d.monday.error) + '). Se sigue intentando solo.' : 'actualizando…'}</div>` : d.monday && d.monday.hechas ? '<div class="muted" style="margin-top:8px">Monday: actualizado.</div>' : ''}
-    ${d.estado === 'anulado' ? '' : '<button class="s" id="ds-etq" style="width:100%;margin-top:12px">Imprimir etiqueta</button>'}</div>
+    ${d.estado === 'anulado' ? '' : '<button class="s" id="ds-etq" style="width:100%;margin-top:12px">Imprimir etiqueta (carta)</button><button class="s" id="ds-etq62" style="width:100%;margin-top:8px">Imprimir etiqueta térmica (62 mm)</button>'}</div>
   ${d.estado === 'preparado' ? `<div class="card"><h2>Sale a reparto</h2><div id="ds-envio">${form(ENVIO, d.datos, 'ds')}</div><button class="p" id="ds-rep">En reparto</button><div id="ds-repmsg"></div></div>` : ''}
   ${abierto ? `<div class="card"><h2>Entregado</h2>
     <label>¿Con esto salió todo?</label><div class="seg" data-g="completo"><button data-x="1">Sí, todo</button><button data-x="0">Es parcial</button></div>
@@ -257,12 +275,21 @@ async function vDespacho(v, id, aviso) {
   <div class="card"><h2>Historia</h2>${d.eventos.map(e => `<div class="item" style="cursor:default"><b>${TIPO[e.tipo] || h(e.tipo)}</b> <span class="muted">${fecha(e.creado)} · ${h(e.usuario)}</span>${e.extra.motivo ? `<div class="desc">${h(e.extra.motivo)}</div>` : ''}${Object.keys(e.datos).length ? `<div class="muted">${Object.entries(e.datos).filter(([, x]) => x).map(([k, x]) => `${ETQ[k] || k}: ${h(x)}`).join(' · ')}</div>` : ''}</div>`).join('')}
     ${d.estado === 'anulado' ? '' : `<details style="margin-top:10px"><summary class="muted">${d.estado === 'entregado' ? 'Reabrir (me equivoqué)' : 'Anular este despacho'}</summary><label>Motivo</label><input id="ds-mot"><button class="s" id="ds-mal" style="width:100%;margin-top:8px">${d.estado === 'entregado' ? 'Reabrir' : 'Anular'}</button><div id="ds-malmsg"></div></details>`}</div>`;
   if (aviso) msg(q('#ds-aviso'), 'ok', aviso);
-  if (q('#ds-etq')) q('#ds-etq').onclick = () => {
+  const imprimir = termica => {
     const x = { ...d.datos, ...(q('#ds-datos') ? leer(q('#ds-datos')) : {}), ...(q('#ds-envio') ? leer(q('#ds-envio')) : {}) };
     $('#etiqueta').innerHTML = `<div class="e-rem">Remitente: <b>Cromtek</b></div><div class="e-para">DESTINATARIO</div><div class="e-des">${h(x.destinatario || d.cliente || '')}</div>${x.destinatario && d.cliente ? `<div class="e-cli">${h(d.cliente)}</div>` : ''}<div class="e-dir">${h(x.direccion || '')}</div><div class="e-com">${h([x.comuna, x.region].filter(Boolean).join(', '))}</div>${x.telefono ? `<div class="e-cli">Tel. ${h(x.telefono)}</div>` : ''}<div class="e-pie">NV ${h(d.parcial || d.nv)}${x.guia ? ' · Guía ' + h(x.guia) : ''}${x.transportista ? ' · ' + h(x.transportista) : ''}</div>`;
     if (!x.direccion) { msg(q('#ds-aviso'), 'err', 'Falta la dirección: escríbela en «Datos de entrega» antes de imprimir.'); scrollTo(0, 0); return; }
+    const el = $('#etiqueta');
+    el.classList.toggle('termica', termica);
+    el.style.fontSize = '';
+    if (termica) ajustarLetra(el);
+    $('#pagina-etq').textContent = termica ? '@page { size: 62mm 100mm; margin: 2mm; }' : '';
     window.print();
   };
+  if (q('#ds-etq')) {
+    q('#ds-etq').onclick = () => imprimir(false);
+    q('#ds-etq62').onclick = () => imprimir(true);
+  }
   const enviar = async (btn, elMsg, tipo, datos, extra, ok) => {
     btn.disabled = true;
     try { await rpc('dsp_evento', { p_id: id, p_tipo: tipo, p_datos: datos || {}, p_extra: extra || {} }); verDespacho(id, ok); }
