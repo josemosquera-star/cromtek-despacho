@@ -398,13 +398,18 @@ async function vPool(v, aviso) {
   v.onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
   if (YO.rol !== 'admin') return;
   let p; try { p = await rpc('dsp_panel'); } catch (e) { msg(q('#po-panel'), 'err', e.message); return; }
-  q('#po-panel').innerHTML = `<div class="card"><h2>Panel (solo tú)</h2><p class="muted">Valores en formato JSON: texto entre comillas, números sin comillas, listas entre corchetes.</p>${p.map((x, i) => `<div class="linea"><label>${h(x.que_es)} <span class="muted">(${h(x.clave)})</span></label><input id="pa-${i}" value="${h(JSON.stringify(x.valor))}"><button class="s" data-pa="${i}" style="margin-top:6px">Guardar</button><div id="pa-m${i}"></div></div>`).join('')}</div>`;
+  const vig = p.filas.filter(x => x.estado === 'vigente'), prop = k => p.filas.find(x => x.clave === k && x.estado === 'propuesta');
+  q('#po-panel').innerHTML = `<div class="card"><h2>Panel</h2><p class="muted">${p.reglas ? 'Lo que guardas queda vigente.' : 'No tienes el permiso despacho:reglas: lo que guardes queda como propuesta.'} Valores en formato JSON: texto entre comillas, números sin comillas, listas entre corchetes.</p>${vig.map((x, i) => { const pr = prop(x.clave); return `<div class="linea"><label>${h(x.que_es)} <span class="muted">(${h(x.clave)})</span></label><input id="pa-${i}" value="${h(JSON.stringify(x.valor))}"><button class="s" data-pa="${i}" style="margin-top:6px">Guardar</button>${pr ? `<div class="msg info">Propuesta de ${h(pr.editado_por || '?')}: <b>${h(JSON.stringify(pr.valor))}</b>${p.reglas ? ` <button class="s" data-ap="${i}">Aprobar</button>` : ''}</div>` : ''}<div id="pa-m${i}"></div></div>`; }).join('')}</div>`;
   q('#po-panel').onclick = async e => {
-    const b = e.target.closest('[data-pa]'); if (!b) return; e.stopPropagation();
-    const i = b.dataset.pa; let val;
-    try { val = JSON.parse(q('#pa-' + i).value); } catch (er) { msg(q('#pa-m' + i), 'err', 'No es un valor válido'); return; }
+    const b = e.target.closest('[data-pa],[data-ap]'); if (!b) return; e.stopPropagation();
+    const i = b.dataset.pa ?? b.dataset.ap, x = vig[i];
+    let fn = 'dsp_panel_aprobar', args = { p_clave: x.clave };
+    if (b.dataset.pa !== undefined) {
+      let val; try { val = JSON.parse(q('#pa-' + i).value); } catch (er) { msg(q('#pa-m' + i), 'err', 'No es un valor válido'); return; }
+      fn = 'dsp_panel_guardar'; args = { p_clave: x.clave, p_valor: val };
+    }
     b.disabled = true;
-    try { await rpc('dsp_panel_guardar', { p_clave: p[i].clave, p_valor: val }); abrir('pool', c => vPool(c, 'Guardado: ' + p[i].clave)); }
+    try { await rpc(fn, args); abrir('pool', c => vPool(c, (fn === 'dsp_panel_aprobar' ? 'Aprobado: ' : 'Guardado: ') + x.clave)); }
     catch (er) { msg(q('#pa-m' + i), 'err', er.message); b.disabled = false; }
   };
 }
