@@ -103,7 +103,7 @@
 <script>
 const SUPA_URL = 'https://neeugizzxvxriewwrzqy.supabase.co';   // cromtek-operaciones
 const SUPA_KEY = 'sb_publishable_XeOYwDbGj_Y78QDVsjdfOQ_D1-GxTry';
-// Las rpc dsp_* viven en el esquema despacho; las funciones Edge (usuarios) quedan en SUPA_URL/functions/v1/
+// Las rpc dsp_* viven en el esquema despacho. Los permisos los da CONTROL (control.puede, despacho:admin / despacho:bodega).
 const sb = supabase.createClient(SUPA_URL, SUPA_KEY, { db: { schema: 'despacho' } });
 let YO = null;
 
@@ -380,38 +380,6 @@ function vHistorial(v) {
   ver();
 }
 
-/* ---- Usuarios (solo administrador) ---- */
-async function usuarios(cuerpo) {
-  const { data, error } = await sb.functions.invoke('usuarios', { body: cuerpo });
-  if (error) {
-    let t = 'No se pudo conectar. Intenta de nuevo.';
-    try { t = (await error.context.json()).error || t; } catch (e) { /* sin detalle */ }
-    throw new Error(t);
-  }
-  return data;
-}
-async function vUsuarios(v, aviso) {
-  v.innerHTML = '<div class="card muted">Cargando…</div>';
-  let r; try { r = await usuarios({ accion: 'listar' }); } catch (e) { msg(v, 'err', e.message); return; }
-  v.innerHTML = `<div class="card"><h2>Usuarios</h2><div id="us-aviso"></div>${r.map((u, i) => `<div class="linea"><b>${h(u.nombre)}</b> <span class="pill${u.activo && u.con_clave ? '' : ' mal'}">${!u.activo ? 'sin acceso' : !u.con_clave ? 'falta su clave' : h(u.rol)}</span><div class="muted">${h(u.email)}</div>
-    ${u.rol === 'admin' ? '' : `<details><summary class="muted">${u.con_clave ? 'Cambiar clave o acceso' : 'Poner clave'}</summary><label>Clave nueva (8 o más)</label><input type="password" autocomplete="new-password" id="us-c${i}"><button class="s" style="width:100%;margin-top:8px" data-a="clave" data-i="${i}">Guardar clave</button><button class="s" style="width:100%;margin-top:8px" data-a="acceso" data-i="${i}">${u.activo ? 'Quitar acceso' : 'Devolver acceso'}</button><div id="us-m${i}"></div></details>`}</div>`).join('')}</div>
-  <div class="card"><h2>Agregar a alguien</h2><label>Nombre</label><input id="us-nombre" autocomplete="off"><label>Correo Cromtek</label><input id="us-email" type="email" autocomplete="off"><label>Clave (8 o más)</label><input id="us-clave" type="password" autocomplete="new-password"><button class="p" id="us-ok">Agregar</button><div id="us-msg"></div></div>`;
-  const q = s => v.querySelector(s);
-  if (aviso) msg(q('#us-aviso'), 'ok', aviso);
-  const mandar = async (b, elMsg, cuerpo, ok) => {
-    b.disabled = true;
-    try { await usuarios({ accion: 'guardar', ...cuerpo }); abrir('usuarios', c => vUsuarios(c, ok)); }
-    catch (e) { msg(elMsg, 'err', e.message); b.disabled = false; }
-  };
-  q('#us-ok').onclick = e => mandar(e.target, q('#us-msg'), { nuevo: true, nombre: q('#us-nombre').value, email: q('#us-email').value, clave: q('#us-clave').value }, 'Usuario agregado.');
-  v.onclick = e => {
-    const b = e.target.closest('[data-a]'); if (!b) return;
-    const i = b.dataset.i, u = r[i], m = q('#us-m' + i);
-    if (b.dataset.a === 'clave') mandar(b, m, { email: u.email, clave: q('#us-c' + i).value }, `Clave de ${u.nombre} guardada.`);
-    else mandar(b, m, { email: u.email, activo: !u.activo }, `${u.nombre}: ${u.activo ? 'sin acceso' : 'con acceso'}.`);
-  };
-}
-
 /* =================== INICIO =================== */
 async function arrancar() {
   const { data: { session } } = await sb.auth.getSession();
@@ -420,7 +388,6 @@ async function arrancar() {
     YO = await rpc('dsp_yo');
     if (!YO) throw new Error('Tu usuario no está habilitado en Despachos');
     rpc('dsp_transportistas').then(l => { $('#lista-transp').innerHTML = l.map(x => `<option value="${h(x)}">`).join(''); }).catch(() => {});
-    if (YO.rol === 'admin') VISTAS.usuarios = { t: 'Usuarios', f: vUsuarios }; else delete VISTAS.usuarios;
   } catch (e) { $('#login').classList.remove('oculto'); msg($('#lg-msg'), 'err', e.message); await sb.auth.signOut(); return; }
   $('#login').classList.add('oculto');
   $('#quien').innerHTML = `${h(YO.nombre)} · <a href="#" id="salir" style="color:#cfe">salir</a>`;
