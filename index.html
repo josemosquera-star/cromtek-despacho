@@ -140,6 +140,7 @@ const VISTAS = {
   nuevo: { t: 'Nuevo', f: c => vNuevo(c) },
   clientes: { t: 'Clientes', f: vClientes },
   historial: { t: 'Historial', f: vHistorial },
+  pool: { t: 'Pool', f: vPool },
 };
 // Cada vista recibe un contenedor nuevo: lo que llegue tarde de una vista anterior no pisa la actual.
 function abrir(k, f, hash) {
@@ -378,6 +379,34 @@ function vHistorial(v) {
   q('#hs-res').onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
   q('#hs-ver').onclick = ver; q('#hs-q').addEventListener('keydown', e => { if (e.key === 'Enter') ver(); });
   ver();
+}
+
+/* ---- Pool de lo que no cuadra (y panel de casos, solo administrador) ---- */
+async function vPool(v, aviso) {
+  v.innerHTML = '<div class="card muted">Cargando…</div>';
+  let r; try { r = await rpc('dsp_pool'); } catch (e) { msg(v, 'err', e.message); return; }
+  const lista = (xs, f) => xs.length ? xs.map(f).join('') : '<p class="muted">Nada.</p>';
+  const item = (d, extra) => `<div class="item" data-id="${h(d.id)}"><b>NV ${h(d.nv)}</b> ${extra || ''}<div class="desc">${h(d.cliente || '')}</div></div>`;
+  v.innerHTML = `<div class="card"><h2>Lo que no cuadra</h2><div id="po-aviso"></div>
+    <div class="fila">${r.numeros.map(n => `<div style="text-align:center"><div class="num" style="font-size:28px">${n.n}</div><div class="muted">${h(n.t)}</div></div>`).join('')}</div></div>
+    <div class="card"><h2>${h(r.numeros[0].t)}</h2>${lista(r.reparto_antiguo, d => item(d, `<span class="muted">desde ${fecha(d.desde)}</span>`))}</div>
+    <div class="card"><h2>${h(r.numeros[1].t)}</h2>${lista(r.monday_pegado, a => `<div class="item" data-id="${h(a.id)}"><b>Despacho ${h(a.id)}</b> <span class="pill mal">${h(a.accion)} · ${h(a.intentos)} intentos</span><div class="desc">${h(a.error || '')}</div></div>`)}</div>
+    <div class="card"><h2>${h(r.numeros[2].t)}</h2>${lista(r.sin_guia, d => item(d, `<span class="pill">${h(String(d.estado).replace('_', ' '))}</span>`))}</div>
+    <div id="po-panel"></div>`;
+  const q = s => v.querySelector(s);
+  if (aviso) msg(q('#po-aviso'), 'ok', aviso);
+  v.onclick = e => { const i = e.target.closest('[data-id]'); if (i) verDespacho(Number(i.dataset.id)); };
+  if (YO.rol !== 'admin') return;
+  let p; try { p = await rpc('dsp_panel'); } catch (e) { msg(q('#po-panel'), 'err', e.message); return; }
+  q('#po-panel').innerHTML = `<div class="card"><h2>Panel (solo tú)</h2><p class="muted">Valores en formato JSON: texto entre comillas, números sin comillas, listas entre corchetes.</p>${p.map((x, i) => `<div class="linea"><label>${h(x.que_es)} <span class="muted">(${h(x.clave)})</span></label><input id="pa-${i}" value="${h(JSON.stringify(x.valor))}"><button class="s" data-pa="${i}" style="margin-top:6px">Guardar</button><div id="pa-m${i}"></div></div>`).join('')}</div>`;
+  q('#po-panel').onclick = async e => {
+    const b = e.target.closest('[data-pa]'); if (!b) return; e.stopPropagation();
+    const i = b.dataset.pa; let val;
+    try { val = JSON.parse(q('#pa-' + i).value); } catch (er) { msg(q('#pa-m' + i), 'err', 'No es un valor válido'); return; }
+    b.disabled = true;
+    try { await rpc('dsp_panel_guardar', { p_clave: p[i].clave, p_valor: val }); abrir('pool', c => vPool(c, 'Guardado: ' + p[i].clave)); }
+    catch (er) { msg(q('#pa-m' + i), 'err', er.message); b.disabled = false; }
+  };
 }
 
 /* =================== INICIO =================== */
